@@ -2,17 +2,21 @@ package xyz.sunkastudios.localtube;
 
 import com.google.gson.annotations.SerializedName;
 import java.util.List;
+import java.util.Locale;
 
 public class VideoItem {
     @SerializedName("title") private String title;
     @SerializedName("thumbnail") private String thumbnail;
     @SerializedName("uploader") private String uploader;
-    @SerializedName("view_count") private Long viewCount;
+    @SerializedName(value = "view_count", alternate = {"viewCount", "views", "view_count_text"})
+    private Long viewCount;
     @SerializedName("upload_date") private String uploadDate;
     @SerializedName("thumbnails") private List<Thumbnail> thumbnails;
     @SerializedName("id") private String id;
     @SerializedName("url") private String url;
     @SerializedName("description") private String description;
+    @SerializedName("duration_string") private String durationString;
+    @SerializedName("duration") private Double duration;
 
     @SerializedName("banner") private String banner;
     @SerializedName("cover_large") private String coverLarge;
@@ -99,12 +103,42 @@ public class VideoItem {
         return viewCount != null ? viewCount : 0L;
     }
 
+    public void setViewCount(Long viewCount) {
+        this.viewCount = viewCount;
+    }
+
     public String getUploadDate() {
         return uploadDate != null ? uploadDate : "";
     }
 
     public String getDescription() {
         return description != null ? description : "";
+    }
+
+    public String getDurationString() {
+        if (durationString != null && !durationString.trim().isEmpty() && !durationString.equalsIgnoreCase("null")) {
+            return durationString.trim();
+        }
+        if (duration != null && duration > 0) {
+            return formatDuration(duration.longValue());
+        }
+        return "";
+    }
+
+    public Double getDuration() {
+        return duration;
+    }
+
+    public static String formatDuration(long totalSeconds) {
+        if (totalSeconds <= 0) return "";
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
+        if (hours > 0) {
+            return String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds);
+        } else {
+            return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds);
+        }
     }
 
     public String getId() {
@@ -154,4 +188,6 @@ public class VideoItem {
     public void setBanner(String banner) { this.banner = banner; }
     public void setCoverLarge(String coverLarge) { this.coverLarge = coverLarge; }
     public void setDescription(String description) { this.description = description; }
+    public void setDurationString(String durationString) { this.durationString = durationString; }
+    public void setDuration(Double duration) { this.duration = duration; }
 }

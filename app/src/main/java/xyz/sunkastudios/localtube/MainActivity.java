@@ -108,8 +108,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void displayMessage(String message) {
-        TextView messageBox = findViewById(R.id.messageBox);
-        messageBox.append(message);
+        runOnUiThread(() -> {
+            TextView messageBox = findViewById(R.id.messageBox);
+            if (messageBox != null) {
+                messageBox.append(message);
+            }
+        });
     }
 
     @Override

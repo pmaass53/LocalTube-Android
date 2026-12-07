@@ -41,6 +41,10 @@ public class PythonEngine {
                 PyObject coverObjInitial = map.get(PyObject.fromJava("cover_large"));
                 if (coverObjInitial != null) item.setCoverLarge(coverObjInitial.toString());
 
+                PyObject durationObj = map.get(PyObject.fromJava("duration_string"));
+                if (durationObj == null) durationObj = map.get(PyObject.fromJava("duration"));
+                if (durationObj != null) item.setDurationString(durationObj.toString());
+
                 animeItems.add(item);
             }
             return animeItems;

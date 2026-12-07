@@ -10,6 +10,9 @@ import com.yausername.youtubedl_android.YoutubeDLResponse;
 import com.yausername.youtubedl_android.DownloadProgressCallback;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 
 import com.google.gson.reflect.TypeToken;
 
@@ -38,6 +41,8 @@ import xyz.sunkastudios.localtube.util.FileLoader;
 
 public class YoutubeEngine {
     private static final Gson gson = new Gson();
+    private static final String YOUTUBE_METADATA_PRINT = "%(.{id,title,uploader,channel,channel_id,upload_date,duration,duration_string,view_count,like_count,thumbnail,thumbnails,url,webpage_url})#j";
+    private static final String YOUTUBE_EXTRACTOR_ARGS = "youtube:player_client=android,web;skip=hls,dash";
     private static boolean initialized = false;
     private static final ExecutorService executorService = Executors.newCachedThreadPool();
     private static final ExecutorService historyExecutor = Executors.newSingleThreadExecutor();
@@ -62,7 +67,6 @@ public class YoutubeEngine {
             YoutubeDL.getInstance().init(context);
             FFmpeg.getInstance().init(context);
             Log.d("YoutubeDL", "Libraries initialized successfully.");
-            initialized = true;
         } catch (Exception e) {
             Log.e("YoutubeDL", "Failed to initialize library", e);
             return 0;
@@ -74,6 +78,7 @@ public class YoutubeEngine {
             Log.e("YoutubeDL", "Failed to update yt-dlp", e);
             return 2;
         }
+        initialized = true;
         return 1;
     }
 
@@ -82,28 +87,28 @@ public class YoutubeEngine {
         
         executorService.execute(() -> {
             try {
-                File cookieFile = new File(context.getFilesDir(), "cookies.txt");
+                Log.d("YoutubeEngine", "Starting getHomepageRecommendationsStreamed...");
                 YoutubeDLRequest request = new YoutubeDLRequest("https://youtube.com");
-                request.addOption("--cookies", cookieFile.getAbsolutePath());
-                request.addOption("--flat-playlist");
-                request.addOption("--dump-json");
-                request.addOption("--no-playlist");
+                addYoutubeMetadataOptions(context, request);
                 request.addOption("--playlist-end", limit);
+                request.addOption("--skip-download");
+                request.addOption("--no-check-formats");
+                request.addOption("--ignore-no-formats-error");
 
                 final List<VideoItem> items = new ArrayList<>();
+                final StringBuilder printedJson = new StringBuilder();
                 
-                executeSafe(request, null, (progress, eta, line) -> {
-                    if (line != null && line.trim().startsWith("{")) {
-                        try {
-                            VideoItem item = gson.fromJson(line, VideoItem.class);
-                            if (item != null && item.getId() != null) {
-                                items.add(item);
-                                if (callback != null) callback.onItemLoaded(item);
-                            }
-                        } catch (Exception ignored) {}
+                YoutubeDLResponse response = executeSafe(request, null, (progress, eta, line) -> {
+                    Log.d("YoutubeEngine", "yt-dlp line: " + line);
+                    VideoItem item = parsePrintedVideoLine(printedJson, line);
+                    if (item != null && item.getId() != null) {
+                        Log.d("YoutubeEngine", "Parsed video item: " + item.getId() + " - " + item.getTitle());
+                        items.add(item);
+                        if (callback != null) callback.onItemLoaded(item);
                     }
                     return Unit.INSTANCE;
                 });
+                Log.d("YoutubeEngine", "yt-dlp finished. Output: " + (response != null ? response.getOut() : "null"));
 
                 if (callback != null) {
                     VideoFeed feed = new VideoFeed();
@@ -111,9 +116,48 @@ public class YoutubeEngine {
                     callback.onFinished(feed);
                 }
             } catch (Exception e) {
+                Log.e("YoutubeEngine", "Error in getHomepageRecommendationsStreamed", e);
                 if (callback != null) callback.onError(e);
             }
         });
+    }
+
+    private static List<VideoItem> parseVideoItems(String output) {
+        List<VideoItem> items = new ArrayList<>();
+        StringBuilder printedJson = new StringBuilder();
+        for (String line : output.split("\\r?\\n")) {
+            VideoItem item = parsePrintedVideoLine(printedJson, line);
+            if (item != null && item.getId() != null) items.add(item);
+        }
+        return items;
+    }
+
+    private static void addYoutubeMetadataOptions(Context context, YoutubeDLRequest request) {
+        File cookieFile = new File(context.getFilesDir(), "cookies.txt");
+        request.addOption("--cookies", cookieFile.getAbsolutePath());
+        request.addOption("--print", YOUTUBE_METADATA_PRINT);
+        request.addOption("--flat-playlist");
+        request.addOption("--extractor-args", YOUTUBE_EXTRACTOR_ARGS);
+    }
+
+    private static VideoItem parsePrintedVideoLine(StringBuilder printedJson, String line) {
+        if (line == null) return null;
+        String trimmedLine = line.trim();
+        if (trimmedLine.isEmpty()) return null;
+        if (printedJson.length() == 0 && !trimmedLine.startsWith("{")) return null;
+
+        printedJson.append(trimmedLine);
+        try {
+            JsonElement element = JsonParser.parseString(printedJson.toString());
+            if (!element.isJsonObject()) {
+                printedJson.setLength(0);
+                return null;
+            }
+            printedJson.setLength(0);
+            return gson.fromJson(element, VideoItem.class);
+        } catch (JsonParseException ignored) {
+            return null;
+        }
     }
 
     public static VideoFeed getHomepageRecommendations(Context context) {
@@ -186,22 +230,13 @@ public class YoutubeEngine {
         int max = ConfigManager.getInt("max_playlist");
         if (max <= 0) max = 20;
         YoutubeDLRequest request = new YoutubeDLRequest("ytsearch" + max + ":" + query);
-        request.addOption("--dump-json");
-        request.addOption("--flat-playlist");
+        addYoutubeMetadataOptions(context, request);
         try {
             YoutubeDLResponse response = executeSafe(request);
             String out = response.getOut();
             if (out == null || out.trim().isEmpty()) return null;
             VideoFeed feed = new VideoFeed();
-            List<VideoItem> entries = new ArrayList<>();
-            for (String line : out.split("\n")) {
-                if (!line.trim().isEmpty()) {
-                    try {
-                        entries.add(gson.fromJson(line, VideoItem.class));
-                    } catch (Exception ignored) {}
-                }
-            }
-            feed.setEntries(entries);
+            feed.setEntries(parseVideoItems(out));
             return feed;
         } catch (Exception e) {
             return null;
@@ -211,25 +246,16 @@ public class YoutubeEngine {
     public static VideoFeed getPlaylistEntries(Context context, String url) {
         if (!initialized) init(context);
         YoutubeDLRequest request = new YoutubeDLRequest(url);
-        request.addOption("--flat-playlist");
+        addYoutubeMetadataOptions(context, request);
         int max = ConfigManager.getInt("max_playlist");
         if (max <= 0) max = 10;
         request.addOption("--playlist-end", max);
-        request.addOption("-j");
         try {
             YoutubeDLResponse response = executeSafe(request);
             String out = response.getOut();
             if (out == null || out.trim().isEmpty()) return null;
             VideoFeed feed = new VideoFeed();
-            List<VideoItem> entries = new ArrayList<>();
-            for (String line : out.split("\n")) {
-                if (!line.trim().isEmpty()) {
-                    try {
-                        entries.add(gson.fromJson(line, VideoItem.class));
-                    } catch (Exception ignored) {}
-                }
-            }
-            feed.setEntries(entries);
+            feed.setEntries(parseVideoItems(out));
             return feed;
         } catch (Exception e) {
             return null;
@@ -293,9 +319,13 @@ public class YoutubeEngine {
 
         try {
             long start = System.currentTimeMillis();
+            Log.d("YoutubeEngine", "Calling YoutubeDL.getInstance().execute...");
             YoutubeDLResponse resp = YoutubeDL.getInstance().execute(request, videoId, callback);
-            Log.v("LocalTube-Engine", "Native yt-dlp execution took: " + (System.currentTimeMillis() - start) + "ms");
+            Log.d("YoutubeEngine", "Native yt-dlp execution took: " + (System.currentTimeMillis() - start) + "ms");
             return resp;
+        } catch (Exception e) {
+            Log.e("YoutubeEngine", "YoutubeDL execute failed", e);
+            throw e;
         } finally {
             try {
                 if (oldPythonPath != null) Os.setenv("PYTHONPATH", oldPythonPath, true);

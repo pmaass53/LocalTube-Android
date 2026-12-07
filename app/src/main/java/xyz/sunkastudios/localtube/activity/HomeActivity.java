@@ -141,7 +141,8 @@ public class HomeActivity extends AppCompatActivity {
             try {
                 // ALWAYS load from cache first if it exists
                 final VideoFeed cachedFeed = YoutubeEngine.getHomepageRecommendations(getApplicationContext(), 40);
-                if (cachedFeed != null && cachedFeed.getEntries() != null && !cachedFeed.getEntries().isEmpty()) {
+                if (cachedFeed != null && cachedFeed.getEntries() != null && !cachedFeed.getEntries().isEmpty()
+                    && cachedFeed.getEntries().stream().anyMatch(item -> item != null && item.getViewCount() > 0)) {
                     runOnUiThread(() -> {
                         videoList.clear();
                         videoList.addAll(cachedFeed.getEntries());

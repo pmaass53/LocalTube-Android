@@ -42,6 +42,7 @@ public class VideoAdapter extends RecyclerView.Adapter<VideoAdapter.VideoViewHol
         public TextView viewsView;
         public TextView uploadedView;
         public MaterialButton downloadView;
+        public TextView durationView;
 
         public VideoViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -51,6 +52,7 @@ public class VideoAdapter extends RecyclerView.Adapter<VideoAdapter.VideoViewHol
             viewsView = itemView.findViewById(R.id.videoViews);
             uploadedView = itemView.findViewById(R.id.videoUploadDate);
             downloadView = itemView.findViewById(R.id.btnDownload);
+            durationView = itemView.findViewById(R.id.videoDuration);
         }
     }
 
@@ -161,6 +163,16 @@ public class VideoAdapter extends RecyclerView.Adapter<VideoAdapter.VideoViewHol
             
             holder.nameView.setText(currentVideo.getTitle());
             if (holder.uploaderView != null) holder.uploaderView.setText(currentVideo.getUploader());
+
+            if (holder.durationView != null) {
+                String duration = currentVideo.getDurationString();
+                if (duration != null && !duration.isEmpty()) {
+                    holder.durationView.setText(duration);
+                    holder.durationView.setVisibility(View.VISIBLE);
+                } else {
+                    holder.durationView.setVisibility(View.GONE);
+                }
+            }
 
             if (viewType == TYPE_YOUTUBE) {
                 if (holder.viewsView != null) holder.viewsView.setText(formatNumber(currentVideo.getViewCount() == null ? 0L : currentVideo.getViewCount()));

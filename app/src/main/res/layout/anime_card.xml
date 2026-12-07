@@ -22,6 +22,27 @@
         tools:ignore="ContentDescription" />
 
     <TextView
+        android:id="@+id/videoDuration"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/duration_badge_background"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:includeFontPadding="false"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="@id/videoThumbnail"
+        app:layout_constraintBottom_toBottomOf="@id/videoThumbnail"
+        tools:text="12:34"
+        tools:visibility="visible" />
+
+    <TextView
         android:id="@+id/videoName"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
